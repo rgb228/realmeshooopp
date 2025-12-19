@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -10,20 +10,23 @@ import {
   ShoppingBag, 
   ExitToApp, 
   Close, 
-  LocationOn // Добавляем иконку карты
+  LocationOn,
+  Menu as MenuIcon
 } from "@mui/icons-material";
 import api from "../services/api";
 
 const Header = () => {
   const { cartCount } = useCart();
-  const { user, logout } = useAuth();
+  const { user, logout, serverStatus } = useAuth();
   const navigate = useNavigate();
   
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const searchRef = useRef(null);
+  const menuRef = useRef(null);
 
   // Закрытие поиска при клике вне его области
   useEffect(() => {
@@ -31,6 +34,9 @@ const Header = () => {
       if (searchRef.current && !searchRef.current.contains(event.target)) {
         setSearchOpen(false);
         setSearchResults([]);
+      }
+      if (menuRef.current && !menuRef.current.contains(event.target)) {
+        setMobileMenuOpen(false);
       }
     };
 
@@ -46,15 +52,31 @@ const Header = () => {
 
     setLoading(true);
     try {
-      const response = await api.get(`/products?q=${searchQuery}`);
-      setSearchResults(response.data.slice(0, 5));
+      // Используем API для поиска
+      const response = await api.get('/products', {
+        params: { search: searchQuery, limit: 5 }
+      });
+      
+      setSearchResults(response.data);
       
       if (response.data.length === 0) {
         setSearchResults([{ id: 0, name: "Ничего не найдено", noResults: true }]);
       }
     } catch (error) {
       console.error("Ошибка поиска:", error);
-      setSearchResults([{ id: 0, name: "Ошибка поиска", noResults: true }]);
+      
+      // Демо-результаты поиска
+      const demoProducts = [
+        { id: 1, name: "Realme 10 Pro+ 5G", price: 5999000, main_image: "/assets/foto/bannerimage.png" },
+        { id: 2, name: "Realme C33", price: 1898000, main_image: "/assets/foto/foto1.png" },
+        { id: 3, name: "Realme GT Neo 3", price: 7999000, main_image: "/assets/foto/foto3.png" }
+      ].filter(p => 
+        p.name.toLowerCase().includes(searchQuery.toLowerCase())
+      ).slice(0, 5);
+      
+      setSearchResults(demoProducts.length > 0 ? demoProducts : [
+        { id: 0, name: "Ничего не найдено", noResults: true }
+      ]);
     } finally {
       setLoading(false);
     }
@@ -81,9 +103,28 @@ const Header = () => {
     }
   };
 
+  const toggleMobileMenu = () => {
+    setMobileMenuOpen(!mobileMenuOpen);
+  };
+
+  const handleNavigation = (path) => {
+    navigate(path);
+    setMobileMenuOpen(false);
+  };
+
   return (
     <header className="shapka">
-      <Link to="/">
+      {/* Мобильное меню */}
+      <div className="d-lg-none">
+        <button 
+          className="btn btn-link text-dark p-0 me-3"
+          onClick={toggleMobileMenu}
+        >
+          <MenuIcon style={{ fontSize: 28 }} />
+        </button>
+      </div>
+      
+      <Link to="/" className="d-flex align-items-center">
         <img 
           className="realmi" 
           src="/assets/foto/logo 2.png" 
@@ -91,24 +132,26 @@ const Header = () => {
         />
       </Link>
       
-      <div className="nav-menu">
-        <Link className="heigh" to="/catalog?category=smartphone">Smartphone</Link>
-        <Link className="heigh" to="/catalog?category=tv">TV</Link>
-        <Link className="heigh" to="/catalog?category=laptop">Laptop</Link>
-        <Link className="heigh" to="/catalog?category=accessories">Aksesoris</Link>
+      {/* Навигационное меню для десктопа */}
+      <div className="nav-menu d-none d-lg-flex">
+        <Link className="heigh" to="/catalog?category=smartphone">Смартфоны</Link>
+        <Link className="heigh" to="/catalog?category=tv">Телевизоры</Link>
+        <Link className="heigh" to="/catalog?category=laptop">Ноутбуки</Link>
+        <Link className="heigh" to="/catalog?category=accessories">Аксессуары</Link>
       </div>
       
       <div className="free" ref={searchRef}>
+        {/* Индикатор статуса сервера */}
+        {serverStatus === 'offline' && (
+          <span className="badge bg-warning text-dark me-2" title="Сервер недоступен">
+            <i className="bi bi-wifi-off"></i> Офлайн
+          </span>
+        )}
+
         {/* ИКОНКА КАРТЫ МАГАЗИНОВ */}
         <Link 
           to="/store-locator" 
-          style={{ 
-            margin: "0 10px", 
-            textDecoration: "none",
-            display: "inline-flex",
-            alignItems: "center",
-            color: "inherit"
-          }}
+          className="d-none d-md-inline-flex align-items-center text-decoration-none text-dark mx-2"
           title="Найти магазин"
         >
           <LocationOn style={{ fontSize: 28, cursor: "pointer" }} />
@@ -172,7 +215,7 @@ const Header = () => {
                           <div className="d-flex align-items-center">
                             <div className="flex-shrink-0 me-3">
                               <img 
-                                src={`/${item.image}`} 
+                                src={item.main_image || item.image} 
                                 alt={item.name}
                                 style={{ width: '40px', height: '40px', objectFit: 'contain' }}
                                 onError={(e) => {
@@ -183,7 +226,7 @@ const Header = () => {
                             <div className="flex-grow-1">
                               <div className="small">{item.name}</div>
                               <div className="text-primary small">
-                                {item.price?.toLocaleString()} ₽
+                                {item.price?.toLocaleString('ru-RU')} ₽
                               </div>
                             </div>
                           </div>
@@ -216,7 +259,7 @@ const Header = () => {
         </div>
 
         {/* Корзина */}
-        <Link to="/cart" style={{ position: "relative", margin: "0 10px" }}>
+        <Link to="/cart" className="position-relative mx-2 text-decoration-none text-dark">
           <ShoppingCart style={{ fontSize: 28 }} />
           {cartCount > 0 && (
             <span className="cart-count">{cartCount}</span>
@@ -225,7 +268,7 @@ const Header = () => {
         
         {/* Пользователь */}
         {user ? (
-          <div className="dropdown" style={{ display: "inline-block" }}>
+          <div className="dropdown d-none d-md-inline-block">
             <button 
               className="btn btn-link text-dark p-0 d-flex align-items-center"
               style={{ minWidth: "auto" }}
@@ -238,6 +281,11 @@ const Header = () => {
               <li>
                 <Link className="dropdown-item" to="/profile">
                   <Person fontSize="small" className="me-2" /> Мой профиль
+                </Link>
+              </li>
+              <li>
+                <Link className="dropdown-item" to="/enhanced-profile">
+                  <Person fontSize="small" className="me-2" /> Расширенный профиль
                 </Link>
               </li>
               <li>
@@ -269,12 +317,156 @@ const Header = () => {
             </ul>
           </div>
         ) : (
-          <Link to="/login" style={{ margin: "0 10px", textDecoration: "none" }}>
+          <Link to="/login" className="d-none d-md-inline-flex align-items-center text-decoration-none text-dark mx-2">
             <Person style={{ fontSize: 28, verticalAlign: "middle" }} />
             <span style={{ marginLeft: "5px", fontSize: "0.9rem" }}>Войти</span>
           </Link>
         )}
       </div>
+
+      {/* Мобильное меню (выпадающее) */}
+      {mobileMenuOpen && (
+        <div 
+          ref={menuRef}
+          className="mobile-menu d-lg-none position-absolute top-100 start-0 w-100 bg-white shadow-lg"
+          style={{ zIndex: 1050 }}
+        >
+          <div className="container py-3">
+            {/* Статус сервера в мобильном меню */}
+            {serverStatus === 'offline' && (
+              <div className="alert alert-warning py-2 mb-3">
+                <small>
+                  <i className="bi bi-exclamation-triangle me-1"></i>
+                  Работаем в офлайн-режиме
+                </small>
+              </div>
+            )}
+
+            {/* Мобильная навигация */}
+            <div className="nav-mobile mb-4">
+              <div className="d-grid gap-2">
+                <button 
+                  className="btn btn-outline-dark text-start"
+                  onClick={() => handleNavigation("/catalog?category=smartphone")}
+                >
+                  Смартфоны
+                </button>
+                <button 
+                  className="btn btn-outline-dark text-start"
+                  onClick={() => handleNavigation("/catalog?category=tv")}
+                >
+                  Телевизоры
+                </button>
+                <button 
+                  className="btn btn-outline-dark text-start"
+                  onClick={() => handleNavigation("/catalog?category=laptop")}
+                >
+                  Ноутбуки
+                </button>
+                <button 
+                  className="btn btn-outline-dark text-start"
+                  onClick={() => handleNavigation("/catalog?category=accessories")}
+                >
+                  Аксессуары
+                </button>
+              </div>
+            </div>
+
+            {/* Мобильные ссылки пользователя */}
+            <div className="user-mobile mb-4">
+              {user ? (
+                <>
+                  <div className="d-flex align-items-center mb-3">
+                    <Person className="me-2" />
+                    <div>
+                      <div className="fw-bold">{user.name}</div>
+                      <div className="small text-muted">{user.email}</div>
+                    </div>
+                  </div>
+                  <div className="d-grid gap-2">
+                    <button 
+                      className="btn btn-outline-primary"
+                      onClick={() => handleNavigation("/profile")}
+                    >
+                      Профиль
+                    </button>
+                    <button 
+                      className="btn btn-outline-secondary"
+                      onClick={() => handleNavigation("/orders")}
+                    >
+                      Заказы
+                    </button>
+                    <button 
+                      className="btn btn-outline-danger"
+                      onClick={() => handleNavigation("/wishlist")}
+                    >
+                      Избранное
+                    </button>
+                    <button 
+                      className="btn btn-outline-dark"
+                      onClick={() => handleNavigation("/store-locator")}
+                    >
+                      Магазины
+                    </button>
+                    <button 
+                      className="btn btn-danger"
+                      onClick={logout}
+                    >
+                      Выйти
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="d-grid gap-2">
+                  <button 
+                    className="btn btn-primary"
+                    onClick={() => handleNavigation("/login")}
+                  >
+                    Войти в аккаунт
+                  </button>
+                  <button 
+                    className="btn btn-outline-primary"
+                    onClick={() => handleNavigation("/catalog")}
+                  >
+                    Просмотреть каталог
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Мобильная информация */}
+            <div className="text-center">
+              <small className="text-muted">
+                Realme Shop © {new Date().getFullYear()}
+              </small>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Стили для мобильного меню */}
+      <style jsx>{`
+        .mobile-menu {
+          max-height: 80vh;
+          overflow-y: auto;
+          border-top: 1px solid #dee2e6;
+        }
+        @media (max-width: 576px) {
+          .shapka {
+            padding: 15px 20px;
+          }
+          .realmi {
+            height: 30px;
+          }
+          .cart-count {
+            top: -5px;
+            right: -5px;
+            width: 18px;
+            height: 18px;
+            font-size: 10px;
+          }
+        }
+      `}</style>
     </header>
   );
 };
